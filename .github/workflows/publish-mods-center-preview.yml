@@ -1,0 +1,36 @@
+name: Publish approved SimsCraft macOS test builds
+on:
+  push:
+    branches: [mods-center-integration]
+    paths: ['.github/workflows/publish-mods-center-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish exact approved artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh run view 48096969924 --json conclusion --jq .conclusion)" = success
+          test "$(gh run view 48096969924 --json headSha --jq .headSha)" = 3990ff586dd58cbbcaac83baa9a2ae5a18034642
+          gh run download 48096969924 -n Simcraft-Studio-macOS-DMG-macos-15 -D arm
+          gh run download 48096969924 -n Simcraft-Studio-macOS-DMG-macos-15-intel -D intel
+          gh run download 48096969924 -n Simcraft-Studio-macOS-App-macos-15 -D arm
+          gh run download 48096969924 -n Simcraft-Studio-macOS-App-macos-15-intel -D intel
+          mkdir approved
+          mv arm/*.dmg approved/SimsCraft-macOS-Apple-Silicon.dmg
+          mv intel/*.dmg approved/SimsCraft-macOS-Intel.dmg
+          mv arm/*.zip approved/SimsCraft-macOS-Apple-Silicon.zip
+          mv intel/*.zip approved/SimsCraft-macOS-Intel.zip
+          cd approved
+          unzip -tq SimsCraft-macOS-Apple-Silicon.zip
+          unzip -tq SimsCraft-macOS-Intel.zip
+          sha256sum *.dmg *.zip > SHA256SUMS.txt
+          gh release create mods-center-alpha-20261208 *.dmg *.zip SHA256SUMS.txt --target 3990ff586dd58cbbcaac83baa9a2ae5a18034642 --prerelease --latest=false --title "SimsCraft Mods Center alpha (macOS)" --notes "Approved test build: SimSort and ModWatch integration. SaveSync is not included. Native in-game testing remains outstanding."
