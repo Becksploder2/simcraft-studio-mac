@@ -3,7 +3,7 @@ name: Build Simcraft Studio macOS
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, mods-center-integration]
     paths:
       - 'SimcraftNative.swift'
       - 'Build_on_Mac.command'
@@ -14,17 +14,29 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    strategy:
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare Mods Center runtime
+        run: |
+          python3 -c 'import tkinter'
+          python3 -m pip install pyinstaller
+
       - name: Build native Simcraft app
         shell: bash
         run: |
           set -euo pipefail
           chmod +x Build_on_Mac.command
           ./Build_on_Mac.command
+          test -x "Simscraft Studio.app/Contents/Resources/ModManager/BundledCenter/SimcraftModsCenter"
           test -x "Simscraft Studio.app/Contents/MacOS/SimscraftStudio"
           test -f "Simscraft Studio.app/Contents/Resources/SmartMorph.html"
           test -f "Simscraft Studio.app/Contents/Resources/Templates/Female/F19.png"
@@ -44,13 +56,13 @@ jobs:
           hdiutil verify "Simcraft-Studio-macOS.dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: Simcraft-Studio-macOS-App
+          name: Simcraft-Studio-macOS-App-${{ matrix.runner }}
           path: Simcraft-Studio-macOS.zip
           retention-days: 30
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: Simcraft-Studio-macOS-DMG
+          name: Simcraft-Studio-macOS-DMG-${{ matrix.runner }}
           path: Simcraft-Studio-macOS.dmg
           retention-days: 30
           if-no-files-found: error

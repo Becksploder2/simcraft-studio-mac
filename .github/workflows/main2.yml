@@ -17,11 +17,20 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare Mods Center runtime
+        run: |
+          python3 -c 'import tkinter'
+          python3 -m pip install pyinstaller
+
       - name: Build restored Mac app
         shell: bash
         run: |
           chmod +x Build_on_Mac.command
           ./Build_on_Mac.command
+          test -x "Simscraft Studio.app/Contents/Resources/ModManager/BundledCenter/SimcraftModsCenter"
           test -x 'Simscraft Studio.app/Contents/MacOS/SimscraftStudio'
       - name: Package portable app without DMG installer
         shell: bash

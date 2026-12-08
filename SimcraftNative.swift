@@ -10,8 +10,11 @@ import ImageIO
     }
 }
 struct StudioView: View {
-    let tabs = ["Simcraft"]
+    let tabs = ["Simcraft", "Mods Center"]
     @State private var selected = "Simcraft"
+    @State private var modsFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Documents/Electronic Arts/The Sims 4/Mods").path
+    @State private var modsCenterStatus = "Ready to open the integrated workspace."
+    @State private var modsCenterProcess: Process?
     @State private var modName = ""
     @State private var category = "Gameplay interactions"
     @State private var details = ""
@@ -134,6 +137,19 @@ struct StudioView: View {
                     }
                     Text("Background is a local preview; this does not replace the in-game CAS background.").foregroundStyle(.secondary)
                     Text("Window detection and capture only. Automatic CAS morphing is not yet implemented.").foregroundStyle(.secondary)
+                } else if selected == "Mods Center" {
+                    Text("SimSort + ModWatch").font(.title2.bold())
+                    Text("Organize custom content, check creator releases, update approved mods and restore backups.")
+                    TextField("The Sims 4 Mods folder", text: $modsFolder)
+                    Button("Choose Mods folder") {
+                        let picker = NSOpenPanel()
+                        picker.canChooseDirectories = true
+                        picker.canChooseFiles = false
+                        if picker.runModal() == .OK, let url = picker.url { modsFolder = url.path }
+                    }
+                    Button("Open Mods Center workspace") { openModsCenter() }
+                    Text(modsCenterStatus).foregroundStyle(.secondary)
+                    Text("No separate app installation required. Auto-updates are opt-in. Close The Sims 4 before changing mods.").foregroundStyle(.secondary)
                 } else if selected == "Hair & Glasses" {
                     Picker("Does your Sim wear glasses?", selection: $glasses) {
                         ForEach(["Yes","Sometimes","No"], id: \.self) { Text($0) }
@@ -233,6 +249,33 @@ struct StudioView: View {
         }.frame(minWidth: 950, minHeight: 650)
          .task { await checkForUpdates() }
          .task { while !Task.isCancelled { detectGame(); buildStatus = casStatus + " Build/Buy mode not yet verified."; try? await Task.sleep(for: .seconds(3)) } }
+    }
+    @MainActor func openModsCenter() {
+        if let running = modsCenterProcess, running.isRunning {
+            modsCenterStatus = "Mods Center is already open."; return
+        }
+        guard let base = Bundle.main.resourceURL?.appendingPathComponent("ModManager") else { return }
+        let bundled = base.appendingPathComponent("BundledCenter/SimcraftModsCenter")
+        let script = base.appendingPathComponent("manager.py")
+        let process = Process()
+        if FileManager.default.isExecutableFile(atPath: bundled.path) {
+            process.executableURL = bundled
+            process.arguments = [modsFolder]
+        } else {
+            guard FileManager.default.fileExists(atPath: script.path) else {
+                modsCenterStatus = "Mods Center payload missing. Use the complete Studio build."; return
+            }
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["python3", script.path, modsFolder]
+        }
+        process.currentDirectoryURL = base
+        do {
+            try process.run()
+            modsCenterProcess = process
+            modsCenterStatus = "Mods Center opened. Source-only builds require Python 3 with Tkinter."
+        } catch {
+            modsCenterStatus = "Could not launch Mods Center: " + error.localizedDescription
+        }
     }
     @MainActor func checkForUpdates() async {
         updateStatus = "Checking GitHub releases..."
